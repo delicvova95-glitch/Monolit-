@@ -141,9 +141,17 @@ def csrf_token():
     return session["_csrf"]
 
 
+def format_company_details(value):
+    # Older records lost the newline when all whitespace was collapsed.
+    lines = [" ".join(line.split()) for line in (value or "").splitlines()]
+    text = "\n".join(line for line in lines if line)
+    return re.sub(r" +(?=ИНН\b)", "\n", text, count=1, flags=re.IGNORECASE)[:2000]
+
+
 def public_settings():
     rows = get_db().execute("SELECT key, value FROM settings").fetchall()
     settings = {**DEFAULT_SETTINGS, **{row["key"]: row["value"] for row in rows}}
+    settings["company_details"] = format_company_details(settings["company_details"])
     try:
         settings["paver_rate"] = float(settings["paver_rate"])
         settings["border_rate"] = float(settings["border_rate"])
@@ -623,6 +631,7 @@ def admin_content():
                     (descriptions[slug], prices[slug], consumption, slug),
                 )
             values = {key: clean_text(request.form.get(key), 2000) for key in DEFAULT_SETTINGS}
+            values["company_details"] = format_company_details(request.form.get("company_details"))
             values.update({key: str(value) for key, value in rates.items()})
             db.executemany(
                 "INSERT INTO settings (key, value) VALUES (?, ?) "
